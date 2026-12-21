@@ -1,19 +1,21 @@
 # tamingio-code-monitor
 Monitors official Taming.io and YouTube channels for publicly announced promo codes.
 
-This agent only checks YouTube channel IDs that you configure. It does not guess codes,
-inspect private game traffic, or attempt to bypass Taming.io redemption checks.
+The hourly monitor checks the official `taming.io` website and its sitemap, then follows
+YouTube channel links published on that site. You can optionally add known official
+YouTube channel IDs as an Actions variable. It does not guess codes, inspect private
+game traffic, or attempt to bypass redemption checks.
 
-## Setup
+## Automatic monitoring
 
-1. Find the channel ID for the official Taming.io YouTube channel.
-2. In GitHub, open **Settings > Secrets and variables > Actions > Variables**.
-3. Add `YOUTUBE_CHANNEL_IDS` with one or more comma-separated channel IDs.
-4. Run **Monitor official Taming.io channels** from the Actions tab.
+The scheduled GitHub Actions workflow runs hourly without setup. It scans public text on
+`https://taming.io/` and pages in its sitemap, discovers linked YouTube channels, and
+checks recent video titles and descriptions for code announcements.
 
-The workflow runs hourly and opens a GitHub issue only when a configured channel
-publishes a video whose title or description contains text such as "promo code",
-"redeem code", or "gift code". Every candidate is marked as unverified.
+If the official site does not link its YouTube channel, add `YOUTUBE_CHANNEL_IDS` under
+**Settings > Secrets and variables > Actions > Variables** as a comma-separated list.
+Possible codes are saved in the app and reported as GitHub issues; every match is only a
+candidate and must be confirmed in-game.
 
 ## Web app
 
@@ -24,7 +26,7 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open `http://localhost:5000`. Set `YOUTUBE_CHANNEL_IDS` before using the refresh button.
+Open `http://localhost:5000`. The refresh button runs the same official-source scan.
 
 For production, run:
 

@@ -1,6 +1,13 @@
 import unittest
+from unittest.mock import patch
 
-from monitor import extract_codes
+from monitor import (
+    PageParser,
+    allowed_official_url,
+    discover_channel_ids,
+    discover_channel_urls,
+    extract_codes,
+)
 from app import app
 
 
@@ -12,6 +19,36 @@ class ExtractCodesTest(unittest.TestCase):
     def test_ignores_unrelated_words(self):
         text = "Today we tame every animal and build a castle."
         self.assertEqual(extract_codes(text), [])
+
+    def test_reads_site_text_but_skips_scripts(self):
+        page = PageParser()
+        page.feed(
+            "<title>Promo</title><p>Redeem code: SITE2026</p>"
+            "<script>Promo code: FAKE2026</script>"
+        )
+        self.assertEqual(extract_codes(" ".join(page.text)), ["SITE2026"])
+
+    def test_only_accepts_tamingio_site_pages(self):
+        self.assertTrue(allowed_official_url("/news", "https://taming.io/"))
+        self.assertFalse(allowed_official_url("https://fake-taming.io/news", "https://taming.io/"))
+
+    def test_discovers_youtube_channels_linked_by_official_site(self):
+        page = PageParser()
+        page.feed(
+            '<a href="https://www.youtube.com/channel/UC1234567890123456789012">channel</a>'
+            '<a href="https://youtube.com/@TamingOfficial">videos</a>'
+            '<a href="https://youtube.com/@fake">other</a>'
+        )
+        pages = [("https://taming.io/", page)]
+        with patch("monitor.channel_ids", return_value=[]):
+            self.assertEqual(
+                discover_channel_ids(pages),
+                ["UC1234567890123456789012"],
+            )
+        self.assertEqual(
+            discover_channel_urls(pages),
+            ["https://youtube.com/@TamingOfficial", "https://youtube.com/@fake"],
+        )
 
 
 class AppTest(unittest.TestCase):

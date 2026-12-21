@@ -3,21 +3,63 @@ import os
 import re
 import subprocess
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 
 
 STATE_PATH = Path(".state/seen.json")
 LOOKBACK_HOURS = int(os.getenv("LOOKBACK_HOURS", "26"))
+OFFICIAL_SITE_URL = os.getenv("OFFICIAL_SITE_URL", "https://taming.io/")
+MAX_SITE_PAGES = 25
+MAX_RESPONSE_BYTES = 2_000_000
+USER_AGENT = "tamingio-code-monitor/1.0"
 
 CODE_PATTERNS = (
     re.compile(
-        r"(?i)\b(?:promo(?:tion)?(?:\s+code)?|redeem(?:\s+code)?|gift(?:\s+code)?|code)\s*[:=\-]?\s*([A-Za-z0-9][A-Za-z0-9_-]{3,31})"
+        r"(?i)\b(?:promo(?:tion)?|redeem|gift)\s+code\s*[:=\-]?\s*([A-Za-z0-9][A-Za-z0-9_-]{3,31})"
     ),
+    re.compile(r"(?i)\bcode\s*[:=\-]\s*([A-Za-z0-9][A-Za-z0-9_-]{3,31})"),
 )
+CHANNEL_ID_PATTERN = re.compile(r"/channel/(UC[A-Za-z0-9_-]{20,})")
+
+
+class PageParser(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.text = []
+        self.links = []
+        self.title = []
+        self.in_title = False
+        self.hidden_depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag in {"script", "style", "noscript"}:
+            self.hidden_depth += 1
+        elif tag == "title":
+            self.in_title = True
+        elif tag == "a" and attrs.get("href"):
+            self.links.append(attrs["href"])
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style", "noscript"} and self.hidden_depth:
+            self.hidden_depth -= 1
+        elif tag == "title":
+            self.in_title = False
+
+    def handle_data(self, data):
+        if self.hidden_depth:
+            return
+        value = data.strip()
+        if value:
+            self.text.append(value)
+            if self.in_title:
+                self.title.append(value)
 
 
 def channel_ids():
@@ -39,17 +81,93 @@ def save_seen(seen):
         handle.write("\n")
 
 
+def fetch_url(url):
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return response.read(MAX_RESPONSE_BYTES + 1)
+
+
+def allowed_official_url(url, base_url):
+    parsed = urllib.parse.urlparse(urllib.parse.urljoin(base_url, url))
+    return (
+        parsed.scheme in {"http", "https"}
+        and parsed.hostname in {"taming.io", "www.taming.io"}
+    )
+
+
+def discover_site_pages():
+    root_url = OFFICIAL_SITE_URL
+    root_html = fetch_url(root_url)
+    pages = {root_url: root_html}
+    sitemap_url = urllib.parse.urljoin(root_url, "/sitemap.xml")
+    try:
+        sitemap = ET.fromstring(fetch_url(sitemap_url))
+        for loc in sitemap.iter():
+            if loc.tag.rsplit("}", 1)[-1] != "loc" or not loc.text:
+                continue
+            page_url = loc.text.strip()
+            if allowed_official_url(page_url, root_url) and page_url not in pages:
+                pages[page_url] = None
+            if len(pages) >= MAX_SITE_PAGES:
+                break
+    except (urllib.error.URLError, ET.ParseError, TimeoutError) as error:
+        print(f"Could not read official-site sitemap: {error}", file=sys.stderr)
+
+    parsed_pages = []
+    for url, content in list(pages.items())[:MAX_SITE_PAGES]:
+        try:
+            if content is None:
+                content = fetch_url(url)
+            if len(content) > MAX_RESPONSE_BYTES:
+                print(f"Skipping oversized official page: {url}", file=sys.stderr)
+                continue
+            parser = PageParser()
+            parser.feed(content.decode("utf-8", errors="replace"))
+            parsed_pages.append((url, parser))
+        except (urllib.error.URLError, TimeoutError, ValueError) as error:
+            print(f"Could not read official page {url}: {error}", file=sys.stderr)
+    return parsed_pages
+
+
+def discover_channel_ids(pages):
+    found = set(channel_ids())
+    for _, page in pages:
+        for link in page.links:
+            absolute = urllib.parse.urljoin(OFFICIAL_SITE_URL, link)
+            if urllib.parse.urlparse(absolute).hostname not in {
+                "youtube.com",
+                "www.youtube.com",
+                "m.youtube.com",
+            }:
+                continue
+            match = CHANNEL_ID_PATTERN.search(urllib.parse.urlparse(absolute).path)
+            if match:
+                found.add(match.group(1))
+    return sorted(found)
+
+
+def discover_channel_urls(pages):
+    found = set()
+    for _, page in pages:
+        for link in page.links:
+            absolute = urllib.parse.urljoin(OFFICIAL_SITE_URL, link)
+            parsed = urllib.parse.urlparse(absolute)
+            if parsed.hostname not in {
+                "youtube.com",
+                "www.youtube.com",
+                "m.youtube.com",
+            }:
+                continue
+            if re.match(r"/@[A-Za-z0-9._-]+", parsed.path):
+                found.add(absolute)
+    return sorted(found)
+
+
 def fetch_recent_videos(channel_id, cutoff):
     url = "https://www.youtube.com/feeds/videos.xml?" + urllib.parse.urlencode(
         {"channel_id": channel_id}
     )
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "tamingio-code-monitor/1.0"},
-    )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        root = ET.fromstring(response.read())
-
+    root = ET.fromstring(fetch_url(url))
     namespace = {"a": "http://www.w3.org/2005/Atom"}
     videos = []
     for entry in root.findall("a:entry", namespace):
@@ -67,26 +185,67 @@ def fetch_recent_videos(channel_id, cutoff):
                 "title": title,
                 "url": f"https://www.youtube.com/watch?v={video_id}",
                 "published": published_text,
+                "source_type": "youtube",
+            }
+        )
+    return videos
+
+
+def fetch_recent_channel_videos(channel_url, cutoff):
+    result = subprocess.run(
+        [
+            "yt-dlp",
+            "--flat-playlist",
+            "--dump-single-json",
+            "--playlist-end",
+            "15",
+            channel_url,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=90,
+        check=True,
+    )
+    payload = json.loads(result.stdout)
+    videos = []
+    for entry in payload.get("entries") or []:
+        video_id = entry.get("id")
+        if not video_id:
+            continue
+        timestamp = entry.get("release_timestamp") or entry.get("timestamp")
+        if timestamp:
+            published = datetime.fromtimestamp(timestamp, timezone.utc)
+            if published < cutoff:
+                continue
+            published_text = published.isoformat()
+        else:
+            published_text = entry.get("upload_date", "")
+        videos.append(
+            {
+                "id": video_id,
+                "title": entry.get("title") or video_id,
+                "url": f"https://www.youtube.com/watch?v={video_id}",
+                "published": published_text,
+                "source_type": "youtube",
             }
         )
     return videos
 
 
 def fetch_video_description(video_url):
-    try:
-        result = subprocess.run(
-            ["yt-dlp", "--dump-single-json", "--skip-download", video_url],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=True,
-        )
-        payload = json.loads(result.stdout)
-        return "\n".join(
-            part for part in (payload.get("title", ""), payload.get("description", "")) if part
-        )
-    except (FileNotFoundError, subprocess.SubprocessError, json.JSONDecodeError):
-        return ""
+    result = subprocess.run(
+        ["yt-dlp", "--dump-single-json", "--skip-download", video_url],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    payload = json.loads(result.stdout)
+    return "\n".join(
+        part
+        for part in (payload.get("title", ""), payload.get("description", ""))
+        if part
+    )
 
 
 def extract_codes(text):
@@ -99,77 +258,114 @@ def extract_codes(text):
     return sorted(found)
 
 
-def create_issue(video, codes):
+def create_issue(item, codes):
+    code_list = ", ".join(f"`{code}`" for code in codes)
+    source_label = "official Taming.io site" if item["source_type"] == "site" else "official YouTube channel"
+    body = (
+        f"The monitor found a possible Taming.io promotion code on the {source_label}.\n\n"
+        f"- Source: {item['url']}\n"
+        f"- Candidate codes: {code_list}\n\n"
+        "This is an unverified candidate, not confirmation that the code is valid. "
+        "Check it in the game before relying on it."
+    )
     if not os.getenv("GH_TOKEN"):
         print(
-            f"Candidate: {video['title']} {video['url']} codes={','.join(codes)}",
+            f"Candidate from {item['url']}: {','.join(codes)}",
             file=sys.stderr,
         )
         return
-
-    code_list = ", ".join(f"`{code}`" for code in codes)
-    body = (
-        "The official-source monitor found a possible Taming.io promotion code.\n\n"
-        f"- Video: {video['url']}\n"
-        "- Published: " + video["published"] + "\n"
-        f"- Candidate codes: {code_list}\n\n"
-        "Verify this code in the Taming.io game before using it. "
-        "Do not treat this issue as proof that the code is valid."
-    )
     subprocess.run(
-        [
-            "gh",
-            "issue",
-            "create",
-            "--title",
-            f"Possible Taming.io promo code: {video['title']}",
-            "--body",
-            body,
-        ],
-        check=False,
+        ["gh", "issue", "create", "--title", f"Possible Taming.io promo code: {item['title']}", "--body", body],
+        check=True,
         timeout=30,
     )
 
 
+def record_item(seen, key, item, codes):
+    previous_codes = set(seen.get(key, {}).get("candidates", []))
+    fresh_codes = sorted(set(codes) - previous_codes)
+    seen[key] = {
+        "title": item["title"],
+        "url": item["url"],
+        "published": item.get("published", datetime.now(timezone.utc).isoformat()),
+        "source_type": item["source_type"],
+        "candidates": sorted(set(codes)),
+    }
+    if fresh_codes:
+        create_issue(item, fresh_codes)
+
+
 def main():
-    ids = channel_ids()
-    if not ids:
+    seen = load_seen()
+    errors = 0
+
+    try:
+        pages = discover_site_pages()
+    except (urllib.error.URLError, TimeoutError, ValueError) as error:
+        print(f"Could not read official Taming.io site: {error}", file=sys.stderr)
+        pages = []
+        errors += 1
+
+    for url, page in pages:
+        codes = extract_codes(" ".join(page.text))
+        item = {
+            "title": " ".join(page.title) or url,
+            "url": url,
+            "source_type": "site",
+        }
+        record_item(seen, f"site:{url}", item, codes)
+
+    ids = discover_channel_ids(pages)
+    channel_urls = discover_channel_urls(pages)
+    if not ids and not channel_urls:
         print(
-            "Set YOUTUBE_CHANNEL_IDS to a comma-separated list of official channel IDs.",
+            "No official YouTube channel was linked from taming.io. "
+            "Set YOUTUBE_CHANNEL_IDS in repository Actions variables to enable YouTube checks.",
             file=sys.stderr,
         )
-        return 2
 
     cutoff = datetime.now(timezone.utc) - timedelta(hours=LOOKBACK_HOURS)
-    seen = load_seen()
-    changed = False
-
     for channel_id in ids:
         try:
             videos = fetch_recent_videos(channel_id, cutoff)
-        except Exception as error:
-            print(f"Could not read channel {channel_id}: {error}", file=sys.stderr)
+        except (urllib.error.URLError, ET.ParseError, TimeoutError, ValueError) as error:
+            print(f"Could not read YouTube channel {channel_id}: {error}", file=sys.stderr)
+            errors += 1
             continue
 
         for video in videos:
-            if video["id"] in seen:
+            key = f"youtube:{video['id']}"
+            if key in seen or video["id"] in seen:
                 continue
-            description = fetch_video_description(video["url"])
-            if not description:
+            try:
+                text = fetch_video_description(video["url"])
+            except (FileNotFoundError, subprocess.SubprocessError, json.JSONDecodeError) as error:
+                print(f"Could not read video {video['url']}: {error}", file=sys.stderr)
+                errors += 1
                 continue
-            codes = extract_codes(description)
-            seen[video["id"]] = {
-                "title": video["title"],
-                "url": video["url"],
-                "published": video["published"],
-                "candidates": codes,
-            }
-            changed = True
-            if codes:
-                create_issue(video, codes)
+            record_item(seen, key, video, extract_codes(text))
+
+    for channel_url in channel_urls:
+        try:
+            videos = fetch_recent_channel_videos(channel_url, cutoff)
+        except (FileNotFoundError, subprocess.SubprocessError, json.JSONDecodeError) as error:
+            print(f"Could not read YouTube channel {channel_url}: {error}", file=sys.stderr)
+            errors += 1
+            continue
+        for video in videos:
+            key = f"youtube:{video['id']}"
+            if key in seen or video["id"] in seen:
+                continue
+            try:
+                text = fetch_video_description(video["url"])
+            except (FileNotFoundError, subprocess.SubprocessError, json.JSONDecodeError) as error:
+                print(f"Could not read video {video['url']}: {error}", file=sys.stderr)
+                errors += 1
+                continue
+            record_item(seen, key, video, extract_codes(text))
 
     save_seen(seen)
-    return 0
+    return 1 if errors and not pages else 0
 
 
 if __name__ == "__main__":
