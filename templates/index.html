@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Taming.io Code Watch</title>
+    <link rel="stylesheet" href="/static/style.css">
+  </head>
+  <body>
+    <main class="shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">Official source monitor</p>
+          <h1>Taming.io Code Watch</h1>
+        </div>
+        <button id="refresh" type="button">Check for updates</button>
+      </header>
+
+      <section class="notice">
+        <strong>For verification only.</strong>
+        Candidates come from configured official YouTube channels. They are not confirmed
+        Taming.io codes until redeemed successfully in the game.
+      </section>
+
+      <section id="video-grid" class="grid" aria-live="polite">
+        {% for video in videos %}
+          <article class="card">
+            <div class="card-accent"></div>
+            <p class="date">{{ video.published[:10] }}</p>
+            <h2>{{ video.title }}</h2>
+            {% if video.candidates %}
+              <div class="codes">
+                {% for code in video.candidates %}
+                  <code>{{ code }}</code>
+                {% endfor %}
+              </div>
+            {% else %}
+              <p class="muted">No code mention detected</p>
+            {% endif %}
+            <a href="{{ video.url }}" target="_blank" rel="noopener noreferrer">Watch video</a>
+          </article>
+        {% else %}
+          <article class="empty">
+            <h2>No videos checked yet</h2>
+            <p>Configure an official YouTube channel ID, then run the monitor.</p>
+          </article>
+        {% endfor %}
+      </section>
+    </main>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

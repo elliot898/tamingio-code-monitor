@@ -14,3 +14,20 @@ inspect private game traffic, or attempt to bypass Taming.io redemption checks.
 The workflow runs hourly and opens a GitHub issue only when a configured channel
 publishes a video whose title or description contains text such as "promo code",
 "redeem code", or "gift code". Every candidate is marked as unverified.
+
+## Web app
+
+Install the app dependencies and start the local server:
+
+```bash
+python -m pip install -r requirements.txt
+python app.py
+```
+
+Open `http://localhost:5000`. Set `YOUTUBE_CHANNEL_IDS` before using the refresh button.
+
+For production, run:
+
+```bash
+gunicorn --bind 0.0.0.0:${PORT:-5000} app:app
+```
