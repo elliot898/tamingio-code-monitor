@@ -26,6 +26,7 @@ CODE_PATTERNS = (
     re.compile(r"(?i)\bcode\s*[:=\-]\s*([A-Za-z0-9][A-Za-z0-9_-]{3,31})"),
 )
 CHANNEL_ID_PATTERN = re.compile(r"/channel/(UC[A-Za-z0-9_-]{20,})")
+VIDEO_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
 
 class PageParser(HTMLParser):
@@ -113,6 +114,21 @@ def discover_site_pages():
     except (urllib.error.URLError, ET.ParseError, TimeoutError) as error:
         print(f"Could not read official-site sitemap: {error}", file=sys.stderr)
 
+    root_parser = PageParser()
+    root_parser.feed(root_html.decode("utf-8", errors="replace"))
+    for link in root_parser.links:
+        page_url = urllib.parse.urljoin(root_url, link)
+        if not allowed_official_url(page_url, root_url):
+            continue
+        parsed = urllib.parse.urlparse(page_url)
+        page_url = urllib.parse.urlunparse(
+            (parsed.scheme, parsed.netloc, parsed.path, "", "", "")
+        )
+        if page_url not in pages:
+            pages[page_url] = None
+        if len(pages) >= MAX_SITE_PAGES:
+            break
+
     parsed_pages = []
     for url, content in list(pages.items())[:MAX_SITE_PAGES]:
         try:
@@ -182,7 +198,7 @@ def fetch_recent_videos(channel_id, cutoff):
             continue
         title = entry.findtext("a:title", "", namespace)
         video_id = entry.findtext("yt:videoId", "", namespace)
-        if not video_id:
+        if not VIDEO_ID_PATTERN.fullmatch(video_id):
             continue
         videos.append(
             {
@@ -215,7 +231,7 @@ def fetch_recent_channel_videos(channel_url, cutoff):
     videos = []
     for entry in payload.get("entries") or []:
         video_id = entry.get("id")
-        if not video_id:
+        if not video_id or not VIDEO_ID_PATTERN.fullmatch(video_id):
             continue
         timestamp = entry.get("release_timestamp") or entry.get("timestamp")
         if timestamp:
@@ -322,6 +338,7 @@ def main():
 
     ids = discover_channel_ids(pages)
     channel_urls = discover_channel_urls(pages)
+    print(f"Checking {len(pages)} public pages on taming.io.")
     if not ids and not channel_urls:
         print(
             "No official YouTube channel was linked from taming.io. "
@@ -333,6 +350,7 @@ def main():
     for channel_id in ids:
         try:
             videos = fetch_recent_videos(channel_id, cutoff)
+            print(f"Channel feed {channel_id}: {len(videos)} recent videos.")
         except (urllib.error.URLError, ET.ParseError, TimeoutError, ValueError) as error:
             print(f"Could not read YouTube channel {channel_id}: {error}", file=sys.stderr)
             errors += 1
@@ -353,6 +371,7 @@ def main():
     for channel_url in channel_urls:
         try:
             videos = fetch_recent_channel_videos(channel_url, cutoff)
+            print(f"Linked YouTube channel {channel_url}: {len(videos)} recent videos.")
         except (FileNotFoundError, subprocess.SubprocessError, json.JSONDecodeError) as error:
             print(f"Could not read YouTube channel {channel_url}: {error}", file=sys.stderr)
             errors += 1

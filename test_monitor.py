@@ -1,13 +1,17 @@
 from datetime import datetime, timezone
 import unittest
+from subprocess import CompletedProcess
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 from monitor import (
     PageParser,
     allowed_official_url,
+    discover_site_pages,
     discover_channel_ids,
     discover_channel_urls,
     extract_codes,
+    fetch_recent_channel_videos,
     fetch_recent_videos,
 )
 from app import app
@@ -68,6 +72,37 @@ class ExtractCodesTest(unittest.TestCase):
             videos = fetch_recent_videos("UC1234567890123456789012", cutoff)
         self.assertEqual(videos[0]["id"], "abcdefghijk")
         self.assertEqual(videos[0]["url"], "https://www.youtube.com/watch?v=abcdefghijk")
+
+    def test_reads_same_site_links_when_sitemap_is_missing(self):
+        root = b'<a href="/news">News</a><a href="https://example.com">External</a>'
+        page = b"<title>News</title><p>Promo code: NEWS2026</p>"
+        missing_sitemap = HTTPError(
+            "https://taming.io/sitemap.xml", 404, "Not found", None, None
+        )
+        with patch(
+            "monitor.fetch_url",
+            side_effect=[root, missing_sitemap, page],
+        ):
+            pages = discover_site_pages()
+        self.assertEqual([url for url, _ in pages], ["https://taming.io/", "https://taming.io/news"])
+
+    def test_ignores_channel_ids_as_video_ids(self):
+        result = CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout=(
+                '{"entries":['
+                '{"id":"UC1234567890123456789012","title":"Channel"},'
+                '{"id":"abcdefghijk","title":"Video"}]}'
+            ),
+            stderr="",
+        )
+        with patch("monitor.subprocess.run", return_value=result):
+            videos = fetch_recent_channel_videos(
+                "https://youtube.com/@TamingOfficial",
+                datetime(2026, 12, 21, 16, tzinfo=timezone.utc),
+            )
+        self.assertEqual([video["id"] for video in videos], ["abcdefghijk"])
 
 
 class AppTest(unittest.TestCase):
