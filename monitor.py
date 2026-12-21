@@ -168,7 +168,10 @@ def fetch_recent_videos(channel_id, cutoff):
         {"channel_id": channel_id}
     )
     root = ET.fromstring(fetch_url(url))
-    namespace = {"a": "http://www.w3.org/2005/Atom"}
+    namespace = {
+        "a": "http://www.w3.org/2005/Atom",
+        "yt": "http://www.youtube.com/xml/schemas/2015",
+    }
     videos = []
     for entry in root.findall("a:entry", namespace):
         published_text = entry.findtext("a:published", namespaces=namespace)
@@ -178,7 +181,9 @@ def fetch_recent_videos(channel_id, cutoff):
         if published < cutoff:
             continue
         title = entry.findtext("a:title", "", namespace)
-        video_id = entry.findtext("a:id", "", namespace).rsplit("/", 1)[-1]
+        video_id = entry.findtext("yt:videoId", "", namespace)
+        if not video_id:
+            continue
         videos.append(
             {
                 "id": video_id,

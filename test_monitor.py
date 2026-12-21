@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import unittest
 from unittest.mock import patch
 
@@ -7,6 +8,7 @@ from monitor import (
     discover_channel_ids,
     discover_channel_urls,
     extract_codes,
+    fetch_recent_videos,
 )
 from app import app
 
@@ -49,6 +51,23 @@ class ExtractCodesTest(unittest.TestCase):
             discover_channel_urls(pages),
             ["https://youtube.com/@TamingOfficial", "https://youtube.com/@fake"],
         )
+
+    def test_reads_video_id_not_channel_id_from_youtube_feed(self):
+        feed = b"""<?xml version="1.0"?>
+        <feed xmlns="http://www.w3.org/2005/Atom"
+              xmlns:yt="http://www.youtube.com/xml/schemas/2015">
+          <entry>
+            <id>yt:channel:UC1234567890123456789012</id>
+            <yt:videoId>abcdefghijk</yt:videoId>
+            <title>Promo code announced</title>
+            <published>2026-12-21T17:00:00+00:00</published>
+          </entry>
+        </feed>"""
+        cutoff = datetime(2026, 12, 21, 16, tzinfo=timezone.utc)
+        with patch("monitor.fetch_url", return_value=feed):
+            videos = fetch_recent_videos("UC1234567890123456789012", cutoff)
+        self.assertEqual(videos[0]["id"], "abcdefghijk")
+        self.assertEqual(videos[0]["url"], "https://www.youtube.com/watch?v=abcdefghijk")
 
 
 class AppTest(unittest.TestCase):
