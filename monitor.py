@@ -1,8 +1,10 @@
+import html
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -14,12 +16,14 @@ from pathlib import Path
 
 
 STATE_PATH = Path(".state/seen.json")
-LOOKBACK_HOURS = int(os.getenv("LOOKBACK_HOURS", str(90 * 24)))
+LOOKBACK_HOURS = int(os.getenv("LOOKBACK_HOURS", str(5 * 365 * 24)))
 OFFICIAL_SITE_URL = os.getenv("OFFICIAL_SITE_URL", "https://taming.io/")
 MAX_SITE_PAGES = 25
+MAX_CHANNEL_VIDEOS = int(os.getenv("MAX_CHANNEL_VIDEOS", "100"))
 MAX_RESPONSE_BYTES = 2_000_000
 HTTP_ATTEMPTS = 3
 USER_AGENT = "tamingio-code-monitor/1.0"
+VIDEO_SCAN_VERSION = 2
 
 CODE_PATTERNS = (
     re.compile(
@@ -237,7 +241,7 @@ def fetch_recent_channel_videos(channel_url, cutoff):
             "--flat-playlist",
             "--dump-single-json",
             "--playlist-end",
-            "50",
+            str(MAX_CHANNEL_VIDEOS),
             channel_url,
         ],
         capture_output=True,
@@ -271,7 +275,25 @@ def fetch_recent_channel_videos(channel_url, cutoff):
     return videos
 
 
-def fetch_video_description(video_url):
+def parse_vtt(content):
+    lines = []
+    for line in content.splitlines():
+        line = line.strip()
+        if (
+            not line
+            or line == "WEBVTT"
+            or line.startswith("NOTE")
+            or "-->" in line
+            or re.fullmatch(r"\d+", line)
+        ):
+            continue
+        line = html.unescape(re.sub(r"<[^>]+>", "", line))
+        if line and (not lines or line != lines[-1]):
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def fetch_video_text(video_url):
     result = subprocess.run(
         ["yt-dlp", "--dump-single-json", "--skip-download", video_url],
         capture_output=True,
@@ -280,11 +302,46 @@ def fetch_video_description(video_url):
         check=True,
     )
     payload = json.loads(result.stdout)
-    return "\n".join(
+    parts = [
         part
         for part in (payload.get("title", ""), payload.get("description", ""))
         if part
-    )
+    ]
+
+    with tempfile.TemporaryDirectory(prefix="tamingio-captions-") as temp_dir:
+        output_template = str(Path(temp_dir) / "%(id)s.%(language)s.%(ext)s")
+        captions = subprocess.run(
+            [
+                "yt-dlp",
+                "--skip-download",
+                "--write-subs",
+                "--write-auto-subs",
+                "--sub-langs",
+                "en,en.*",
+                "--sub-format",
+                "vtt",
+                "--output",
+                output_template,
+                video_url,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=90,
+            check=False,
+        )
+        if captions.returncode != 0:
+            detail = captions.stderr.strip().splitlines()
+            print(
+                f"Could not retrieve captions for {video_url}: "
+                f"{detail[-1] if detail else 'yt-dlp exited with an error'}",
+                file=sys.stderr,
+            )
+        for caption_file in Path(temp_dir).glob("*.vtt"):
+            try:
+                parts.append(parse_vtt(caption_file.read_text(encoding="utf-8")))
+            except OSError as error:
+                print(f"Could not read caption file {caption_file.name}: {error}", file=sys.stderr)
+    return "\n".join(parts)
 
 
 def extract_codes(text):
@@ -333,6 +390,7 @@ def record_item(seen, key, item, codes):
         "published": item.get("published", datetime.now(timezone.utc).isoformat()),
         "source_type": item["source_type"],
         "candidates": sorted(set(codes)),
+        "video_scan_version": VIDEO_SCAN_VERSION if item["source_type"] == "youtube" else None,
     }
     if fresh_codes:
         create_issue(item, fresh_codes)
@@ -380,10 +438,13 @@ def main():
 
         for video in videos:
             key = f"youtube:{video['id']}"
-            if key in seen or video["id"] in seen:
+            already_scanned = (
+                seen.get(key, {}).get("video_scan_version", 0) >= VIDEO_SCAN_VERSION
+            )
+            if already_scanned or video["id"] in seen:
                 continue
             try:
-                text = fetch_video_description(video["url"])
+                text = fetch_video_text(video["url"])
             except (FileNotFoundError, subprocess.SubprocessError, json.JSONDecodeError) as error:
                 print(f"Could not read video {video['url']}: {error}", file=sys.stderr)
                 errors += 1
@@ -400,10 +461,13 @@ def main():
             continue
         for video in videos:
             key = f"youtube:{video['id']}"
-            if key in seen or video["id"] in seen:
+            already_scanned = (
+                seen.get(key, {}).get("video_scan_version", 0) >= VIDEO_SCAN_VERSION
+            )
+            if already_scanned or video["id"] in seen:
                 continue
             try:
-                text = fetch_video_description(video["url"])
+                text = fetch_video_text(video["url"])
             except (FileNotFoundError, subprocess.SubprocessError, json.JSONDecodeError) as error:
                 print(f"Could not read video {video['url']}: {error}", file=sys.stderr)
                 errors += 1

@@ -10,8 +10,9 @@ game traffic, or attempt to bypass redemption checks.
 
 The scheduled GitHub Actions workflow runs hourly without setup. It scans public text on
 `https://taming.io/` and pages in its sitemap, discovers linked YouTube channels, and
-checks up to 50 recent videos (within the last 90 days by default) for code announcements.
-It retries temporary site errors and continues when the optional sitemap is absent.
+checks up to 100 videos from the last five years by default for code announcements,
+including available English captions as well as titles and descriptions. It retries
+temporary site errors and continues when the optional sitemap is absent.
 The workflow persists scan history in the repository so previously checked videos
 aren't repeatedly processed or reported.
 

@@ -15,6 +15,7 @@ from monitor import (
     fetch_url,
     fetch_recent_channel_videos,
     fetch_recent_videos,
+    parse_vtt,
 )
 from app import app
 
@@ -35,6 +36,20 @@ class ExtractCodesTest(unittest.TestCase):
             "<script>Promo code: FAKE2026</script>"
         )
         self.assertEqual(extract_codes(" ".join(page.text)), ["SITE2026"])
+
+    def test_extracts_codes_from_video_captions(self):
+        captions = """WEBVTT
+
+00:00:01.000 --> 00:00:03.000
+Use promo code: PETS2026
+
+00:00:03.000 --> 00:00:04.000
+Use promo code: PETS2026
+"""
+        self.assertEqual(
+            extract_codes(parse_vtt(captions)),
+            ["PETS2026"],
+        )
 
     def test_only_accepts_tamingio_site_pages(self):
         self.assertTrue(allowed_official_url("/news", "https://taming.io/"))
