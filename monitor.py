@@ -272,6 +272,7 @@ def fetch_recent_channel_videos(channel_url, cutoff):
             {
                 "id": video_id,
                 "title": entry.get("title") or video_id,
+                "description": entry.get("description") or "",
                 "url": f"https://www.youtube.com/watch?v={video_id}",
                 "published": published_text,
                 "source_type": "youtube",
@@ -310,6 +311,7 @@ def search_youtube_videos(query):
             {
                 "id": video_id,
                 "title": entry.get("title") or video_id,
+                "description": entry.get("description") or "",
                 "url": f"https://www.youtube.com/watch?v={video_id}",
                 "published": entry.get("upload_date", ""),
                 "source_type": "youtube_search",
@@ -452,14 +454,29 @@ def scan_videos(seen, videos):
         if already_scanned or video["id"] in seen:
             continue
         try:
-            text = fetch_video_text(video["url"])
-        except (
-            FileNotFoundError,
-            subprocess.SubprocessError,
-            json.JSONDecodeError,
-            RuntimeError,
-        ) as error:
-            print(f"Could not read video {video['url']}: {error}", file=sys.stderr)
+            text = "\n".join(
+                part
+                for part in (video.get("title", ""), video.get("description", ""))
+                if part
+            )
+            try:
+                text += "\n" + fetch_video_text(video["url"])
+            except (
+                FileNotFoundError,
+                subprocess.SubprocessError,
+                json.JSONDecodeError,
+                RuntimeError,
+            ) as error:
+                print(
+                    f"Could not read full details for {video['url']}; "
+                    f"checking search metadata only: {error}",
+                    file=sys.stderr,
+                )
+                if not extract_codes(text):
+                    errors += 1
+                    continue
+        except (TypeError, ValueError) as error:
+            print(f"Could not inspect video metadata for {video['url']}: {error}", file=sys.stderr)
             errors += 1
             continue
         record_item(seen, key, video, extract_codes(text))

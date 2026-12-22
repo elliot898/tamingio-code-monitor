@@ -1,5 +1,6 @@
 from io import BytesIO
 import unittest
+import subprocess
 from subprocess import CompletedProcess
 from urllib.error import HTTPError
 from unittest.mock import patch
@@ -17,6 +18,7 @@ from monitor import (
     fetch_recent_videos,
     parse_vtt,
     search_youtube_videos,
+    scan_videos,
 )
 from app import app
 
@@ -150,6 +152,22 @@ Use promo code: PETS2026
         )
         self.assertEqual(videos[0]["source_type"], "youtube_search")
         self.assertEqual(videos[0]["url"], "https://www.youtube.com/watch?v=abcdefghijk")
+
+    def test_scans_search_metadata_when_video_details_are_blocked(self):
+        video = {
+            "id": "abcdefghijk",
+            "title": "Taming.io promo code: PETS2026",
+            "description": "",
+            "url": "https://www.youtube.com/watch?v=abcdefghijk",
+            "source_type": "youtube_search",
+        }
+        with patch(
+            "monitor.fetch_video_text",
+            side_effect=subprocess.CalledProcessError(1, "yt-dlp"),
+        ), patch("monitor.record_item") as record:
+            errors = scan_videos({}, [video])
+        self.assertEqual(errors, 0)
+        self.assertEqual(record.call_args.args[3], ["PETS2026"])
 
 
 class AppTest(unittest.TestCase):
