@@ -10,12 +10,17 @@ game traffic, or attempt to bypass redemption checks.
 
 The scheduled GitHub Actions workflow runs hourly without setup. It scans public text on
 `https://taming.io/` and pages in its sitemap, discovers linked YouTube channels, and
-checks recent video titles and descriptions for code announcements.
+checks up to 50 recent videos (within the last 90 days by default) for code announcements.
+It retries temporary site errors and continues when the optional sitemap is absent.
+The workflow persists scan history in the repository so previously checked videos
+aren't repeatedly processed or reported.
 
 If the official site does not link its YouTube channel, add `YOUTUBE_CHANNEL_IDS` under
 **Settings > Secrets and variables > Actions > Variables** as a comma-separated list.
 Possible codes are saved in the app and reported as GitHub issues; every match is only a
-candidate and must be confirmed in-game.
+candidate and must be confirmed in-game. The monitor only checks Taming.io pages and
+YouTube channels linked from those pages or explicitly configured IDs, not every site on
+the internet.
 
 ## Web app
 

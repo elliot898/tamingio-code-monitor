@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -13,10 +14,11 @@ from pathlib import Path
 
 
 STATE_PATH = Path(".state/seen.json")
-LOOKBACK_HOURS = int(os.getenv("LOOKBACK_HOURS", "26"))
+LOOKBACK_HOURS = int(os.getenv("LOOKBACK_HOURS", str(90 * 24)))
 OFFICIAL_SITE_URL = os.getenv("OFFICIAL_SITE_URL", "https://taming.io/")
 MAX_SITE_PAGES = 25
 MAX_RESPONSE_BYTES = 2_000_000
+HTTP_ATTEMPTS = 3
 USER_AGENT = "tamingio-code-monitor/1.0"
 
 CODE_PATTERNS = (
@@ -84,8 +86,18 @@ def save_seen(seen):
 
 def fetch_url(url):
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return response.read(MAX_RESPONSE_BYTES + 1)
+    for attempt in range(HTTP_ATTEMPTS):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return response.read(MAX_RESPONSE_BYTES + 1)
+        except urllib.error.HTTPError as error:
+            if error.code not in {429, 500, 502, 503, 504} or attempt == HTTP_ATTEMPTS - 1:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == HTTP_ATTEMPTS - 1:
+                raise
+        time.sleep(0.5 * (2**attempt))
+    raise RuntimeError(f"Could not retrieve {url}")
 
 
 def allowed_official_url(url, base_url):
@@ -99,7 +111,7 @@ def allowed_official_url(url, base_url):
 def discover_site_pages():
     root_url = OFFICIAL_SITE_URL
     root_html = fetch_url(root_url)
-    pages = {root_url: root_html}
+    queued_pages = [(root_url, root_html)]
     sitemap_url = urllib.parse.urljoin(root_url, "/sitemap.xml")
     try:
         sitemap = ET.fromstring(fetch_url(sitemap_url))
@@ -107,30 +119,22 @@ def discover_site_pages():
             if loc.tag.rsplit("}", 1)[-1] != "loc" or not loc.text:
                 continue
             page_url = loc.text.strip()
-            if allowed_official_url(page_url, root_url) and page_url not in pages:
-                pages[page_url] = None
-            if len(pages) >= MAX_SITE_PAGES:
+            if allowed_official_url(page_url, root_url) and page_url not in {
+                existing_url for existing_url, _ in queued_pages
+            }:
+                queued_pages.append((page_url, None))
+            if len(queued_pages) >= MAX_SITE_PAGES:
                 break
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            print(f"Could not read official-site sitemap: {error}", file=sys.stderr)
     except (urllib.error.URLError, ET.ParseError, TimeoutError) as error:
         print(f"Could not read official-site sitemap: {error}", file=sys.stderr)
 
-    root_parser = PageParser()
-    root_parser.feed(root_html.decode("utf-8", errors="replace"))
-    for link in root_parser.links:
-        page_url = urllib.parse.urljoin(root_url, link)
-        if not allowed_official_url(page_url, root_url):
-            continue
-        parsed = urllib.parse.urlparse(page_url)
-        page_url = urllib.parse.urlunparse(
-            (parsed.scheme, parsed.netloc, parsed.path, "", "", "")
-        )
-        if page_url not in pages:
-            pages[page_url] = None
-        if len(pages) >= MAX_SITE_PAGES:
-            break
-
     parsed_pages = []
-    for url, content in list(pages.items())[:MAX_SITE_PAGES]:
+    queued_urls = {url for url, _ in queued_pages}
+    while queued_pages and len(parsed_pages) < MAX_SITE_PAGES:
+        url, content = queued_pages.pop(0)
         try:
             if content is None:
                 content = fetch_url(url)
@@ -140,6 +144,20 @@ def discover_site_pages():
             parser = PageParser()
             parser.feed(content.decode("utf-8", errors="replace"))
             parsed_pages.append((url, parser))
+            for link in parser.links:
+                page_url = urllib.parse.urljoin(root_url, link)
+                if not allowed_official_url(page_url, root_url):
+                    continue
+                parsed = urllib.parse.urlparse(page_url)
+                page_url = urllib.parse.urlunparse(
+                    (parsed.scheme, parsed.netloc, parsed.path, "", "", "")
+                )
+                if page_url in queued_urls:
+                    continue
+                queued_urls.add(page_url)
+                if len(queued_urls) >= MAX_SITE_PAGES:
+                    break
+                queued_pages.append((page_url, None))
         except (urllib.error.URLError, TimeoutError, ValueError) as error:
             print(f"Could not read official page {url}: {error}", file=sys.stderr)
     return parsed_pages
@@ -219,7 +237,7 @@ def fetch_recent_channel_videos(channel_url, cutoff):
             "--flat-playlist",
             "--dump-single-json",
             "--playlist-end",
-            "15",
+            "50",
             channel_url,
         ],
         capture_output=True,
@@ -281,7 +299,11 @@ def extract_codes(text):
 
 def create_issue(item, codes):
     code_list = ", ".join(f"`{code}`" for code in codes)
-    source_label = "official Taming.io site" if item["source_type"] == "site" else "official YouTube channel"
+    source_label = (
+        "official Taming.io site"
+        if item["source_type"] == "site"
+        else "YouTube channel linked from the Taming.io site"
+    )
     body = (
         f"The monitor found a possible Taming.io promotion code on the {source_label}.\n\n"
         f"- Source: {item['url']}\n"

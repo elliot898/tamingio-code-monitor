@@ -1,16 +1,18 @@
-from datetime import datetime, timezone
+from io import BytesIO
 import unittest
 from subprocess import CompletedProcess
 from urllib.error import HTTPError
 from unittest.mock import patch
+from datetime import datetime, timezone
 
 from monitor import (
     PageParser,
     allowed_official_url,
-    discover_site_pages,
     discover_channel_ids,
     discover_channel_urls,
+    discover_site_pages,
     extract_codes,
+    fetch_url,
     fetch_recent_channel_videos,
     fetch_recent_videos,
 )
@@ -84,7 +86,20 @@ class ExtractCodesTest(unittest.TestCase):
             side_effect=[root, missing_sitemap, page],
         ):
             pages = discover_site_pages()
-        self.assertEqual([url for url, _ in pages], ["https://taming.io/", "https://taming.io/news"])
+        self.assertEqual(
+            [url for url, _ in pages],
+            ["https://taming.io/", "https://taming.io/news"],
+        )
+
+    def test_retries_temporary_http_errors(self):
+        temporary_error = HTTPError(
+            "https://taming.io/", 503, "Unavailable", None, None
+        )
+        with patch(
+            "monitor.urllib.request.urlopen",
+            side_effect=[temporary_error, BytesIO(b"ok")],
+        ), patch("monitor.time.sleep"):
+            self.assertEqual(fetch_url("https://taming.io/"), b"ok")
 
     def test_ignores_channel_ids_as_video_ids(self):
         result = CompletedProcess(
