@@ -1,156 +1,178 @@
 {
   "site:https://taming.io": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.218133+00:00",
+    "published": "2026-12-22T01:59:25.204188+00:00",
     "source_type": "site",
     "title": "Taming.io - The online multiplayer survival game with pets!",
-    "url": "https://taming.io"
+    "url": "https://taming.io",
+    "video_scan_version": null
   },
   "site:https://taming.io/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.205373+00:00",
+    "published": "2026-12-22T01:59:25.192075+00:00",
     "source_type": "site",
     "title": "Taming.io - The online multiplayer survival game with pets!",
-    "url": "https://taming.io/"
+    "url": "https://taming.io/",
+    "video_scan_version": null
   },
   "site:https://taming.io/articles/111-advent-calendar-of-tamingio/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.207884+00:00",
+    "published": "2026-12-22T01:59:25.194333+00:00",
     "source_type": "site",
     "title": "https://taming.io/articles/111-advent-calendar-of-tamingio/",
-    "url": "https://taming.io/articles/111-advent-calendar-of-tamingio/"
+    "url": "https://taming.io/articles/111-advent-calendar-of-tamingio/",
+    "video_scan_version": null
   },
   "site:https://taming.io/articles/304-directly-on-your-home-screen/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.207845+00:00",
+    "published": "2026-12-22T01:59:25.194299+00:00",
     "source_type": "site",
     "title": "https://taming.io/articles/304-directly-on-your-home-screen/",
-    "url": "https://taming.io/articles/304-directly-on-your-home-screen/"
+    "url": "https://taming.io/articles/304-directly-on-your-home-screen/",
+    "video_scan_version": null
   },
   "site:https://taming.io/articles/330-rules-about-the-account/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.205493+00:00",
+    "published": "2026-12-22T01:59:25.192184+00:00",
     "source_type": "site",
     "title": "https://taming.io/articles/330-rules-about-the-account/",
-    "url": "https://taming.io/articles/330-rules-about-the-account/"
+    "url": "https://taming.io/articles/330-rules-about-the-account/",
+    "video_scan_version": null
   },
   "site:https://taming.io/articles/333-test-your-knowledge/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.205545+00:00",
+    "published": "2026-12-22T01:59:25.192233+00:00",
     "source_type": "site",
     "title": "https://taming.io/articles/333-test-your-knowledge/",
-    "url": "https://taming.io/articles/333-test-your-knowledge/"
+    "url": "https://taming.io/articles/333-test-your-knowledge/",
+    "video_scan_version": null
   },
   "site:https://taming.io/articles/389-conquering-servers/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.205667+00:00",
+    "published": "2026-12-22T01:59:25.192370+00:00",
     "source_type": "site",
     "title": "https://taming.io/articles/389-conquering-servers/",
-    "url": "https://taming.io/articles/389-conquering-servers/"
+    "url": "https://taming.io/articles/389-conquering-servers/",
+    "video_scan_version": null
   },
   "site:https://taming.io/articles/406-welcome-home/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.207627+00:00",
+    "published": "2026-12-22T01:59:25.194100+00:00",
     "source_type": "site",
     "title": "https://taming.io/articles/406-welcome-home/",
-    "url": "https://taming.io/articles/406-welcome-home/"
+    "url": "https://taming.io/articles/406-welcome-home/",
+    "video_scan_version": null
   },
   "site:https://taming.io/articles/422-boostlings-power-up-your-pets/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.207557+00:00",
+    "published": "2026-12-22T01:59:25.194039+00:00",
     "source_type": "site",
     "title": "https://taming.io/articles/422-boostlings-power-up-your-pets/",
-    "url": "https://taming.io/articles/422-boostlings-power-up-your-pets/"
+    "url": "https://taming.io/articles/422-boostlings-power-up-your-pets/",
+    "video_scan_version": null
   },
   "site:https://taming.io/articles/452-dungeon-building-competition/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.207379+00:00",
+    "published": "2026-12-22T01:59:25.193880+00:00",
     "source_type": "site",
     "title": "https://taming.io/articles/452-dungeon-building-competition/",
-    "url": "https://taming.io/articles/452-dungeon-building-competition/"
+    "url": "https://taming.io/articles/452-dungeon-building-competition/",
+    "video_scan_version": null
   },
   "site:https://taming.io/articles/475-trailer-competition-lights-camera-tame/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.206724+00:00",
+    "published": "2026-12-22T01:59:25.193301+00:00",
     "source_type": "site",
     "title": "https://taming.io/articles/475-trailer-competition-lights-camera-tame/",
-    "url": "https://taming.io/articles/475-trailer-competition-lights-camera-tame/"
+    "url": "https://taming.io/articles/475-trailer-competition-lights-camera-tame/",
+    "video_scan_version": null
   },
   "site:https://taming.io/articles/476-choose-your-language-15-available/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.206363+00:00",
+    "published": "2026-12-22T01:59:25.192997+00:00",
     "source_type": "site",
     "title": "https://taming.io/articles/476-choose-your-language-15-available/",
-    "url": "https://taming.io/articles/476-choose-your-language-15-available/"
+    "url": "https://taming.io/articles/476-choose-your-language-15-available/",
+    "video_scan_version": null
   },
   "site:https://taming.io/articles/477-translate-chat-82-languages/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.206499+00:00",
+    "published": "2026-12-22T01:59:25.193119+00:00",
     "source_type": "site",
     "title": "https://taming.io/articles/477-translate-chat-82-languages/",
-    "url": "https://taming.io/articles/477-translate-chat-82-languages/"
+    "url": "https://taming.io/articles/477-translate-chat-82-languages/",
+    "video_scan_version": null
   },
   "site:https://taming.io/articles/478-challenges-reworked-daily-and-weekly-quests/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.206225+00:00",
+    "published": "2026-12-22T01:59:25.192874+00:00",
     "source_type": "site",
     "title": "https://taming.io/articles/478-challenges-reworked-daily-and-weekly-quests/",
-    "url": "https://taming.io/articles/478-challenges-reworked-daily-and-weekly-quests/"
+    "url": "https://taming.io/articles/478-challenges-reworked-daily-and-weekly-quests/",
+    "video_scan_version": null
   },
   "site:https://taming.io/articles/494-nullbit-delete-their-trinkets/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.205996+00:00",
+    "published": "2026-12-22T01:59:25.192667+00:00",
     "source_type": "site",
     "title": "https://taming.io/articles/494-nullbit-delete-their-trinkets/",
-    "url": "https://taming.io/articles/494-nullbit-delete-their-trinkets/"
+    "url": "https://taming.io/articles/494-nullbit-delete-their-trinkets/",
+    "video_scan_version": null
   },
   "site:https://taming.io/changelog/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.226827+00:00",
+    "published": "2026-12-22T01:59:25.212537+00:00",
     "source_type": "site",
     "title": "https://taming.io/changelog/",
-    "url": "https://taming.io/changelog/"
+    "url": "https://taming.io/changelog/",
+    "video_scan_version": null
   },
   "site:https://taming.io/games/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.226864+00:00",
+    "published": "2026-12-22T01:59:25.212553+00:00",
     "source_type": "site",
     "title": "https://taming.io/games/",
-    "url": "https://taming.io/games/"
+    "url": "https://taming.io/games/",
+    "video_scan_version": null
   },
   "site:https://taming.io/how-to-disable-your-adblocker/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.207794+00:00",
+    "published": "2026-12-22T01:59:25.194255+00:00",
     "source_type": "site",
     "title": "https://taming.io/how-to-disable-your-adblocker/",
-    "url": "https://taming.io/how-to-disable-your-adblocker/"
+    "url": "https://taming.io/how-to-disable-your-adblocker/",
+    "video_scan_version": null
   },
   "site:https://taming.io/how-to-play/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.218311+00:00",
+    "published": "2026-12-22T01:59:25.204350+00:00",
     "source_type": "site",
     "title": "https://taming.io/how-to-play/",
-    "url": "https://taming.io/how-to-play/"
+    "url": "https://taming.io/how-to-play/",
+    "video_scan_version": null
   },
   "site:https://taming.io/how-to-reduce-lags/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.207001+00:00",
+    "published": "2026-12-22T01:59:25.193529+00:00",
     "source_type": "site",
     "title": "Reduce lags on Taming.io",
-    "url": "https://taming.io/how-to-reduce-lags/"
+    "url": "https://taming.io/how-to-reduce-lags/",
+    "video_scan_version": null
   },
   "site:https://taming.io/news/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.205770+00:00",
+    "published": "2026-12-22T01:59:25.192467+00:00",
     "source_type": "site",
     "title": "Taming.io News",
-    "url": "https://taming.io/news/"
+    "url": "https://taming.io/news/",
+    "video_scan_version": null
   },
   "site:https://taming.io/policy/": {
     "candidates": [],
-    "published": "2026-12-22T01:36:54.208345+00:00",
+    "published": "2026-12-22T01:59:25.194755+00:00",
     "source_type": "site",
     "title": "https://taming.io/policy/",
-    "url": "https://taming.io/policy/"
+    "url": "https://taming.io/policy/",
+    "video_scan_version": null
   }
 }
