@@ -288,13 +288,18 @@ def search_youtube_videos(query):
             "--dump-single-json",
             "--playlist-end",
             str(MAX_SEARCH_RESULTS),
-            f"ytsearchdate{MAX_SEARCH_RESULTS}:{query}",
+            f"ytsearch{MAX_SEARCH_RESULTS}:{query}",
         ],
         capture_output=True,
         text=True,
         timeout=90,
-        check=True,
+        check=False,
     )
+    if result.returncode != 0:
+        detail = result.stderr.strip().splitlines()
+        raise RuntimeError(
+            detail[-1] if detail else f"yt-dlp exited with status {result.returncode}"
+        )
     payload = json.loads(result.stdout)
     videos = []
     for entry in payload.get("entries") or []:
@@ -448,7 +453,12 @@ def scan_videos(seen, videos):
             continue
         try:
             text = fetch_video_text(video["url"])
-        except (FileNotFoundError, subprocess.SubprocessError, json.JSONDecodeError) as error:
+        except (
+            FileNotFoundError,
+            subprocess.SubprocessError,
+            json.JSONDecodeError,
+            RuntimeError,
+        ) as error:
             print(f"Could not read video {video['url']}: {error}", file=sys.stderr)
             errors += 1
             continue
@@ -511,7 +521,12 @@ def main():
         try:
             videos = search_youtube_videos(query)
             print(f"YouTube search {query!r}: {len(videos)} results.")
-        except (FileNotFoundError, subprocess.SubprocessError, json.JSONDecodeError) as error:
+        except (
+            FileNotFoundError,
+            subprocess.SubprocessError,
+            json.JSONDecodeError,
+            RuntimeError,
+        ) as error:
             print(f"Could not search YouTube for {query!r}: {error}", file=sys.stderr)
             errors += 1
             continue

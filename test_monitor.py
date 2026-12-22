@@ -142,8 +142,12 @@ Use promo code: PETS2026
             stdout='{"entries":[{"id":"abcdefghijk","title":"Taming.io codes"}]}',
             stderr="",
         )
-        with patch("monitor.subprocess.run", return_value=result):
+        with patch("monitor.subprocess.run", return_value=result) as run:
             videos = search_youtube_videos("Taming.io promo code")
+        self.assertIn(
+            f"ytsearch20:Taming.io promo code",
+            run.call_args.args[0],
+        )
         self.assertEqual(videos[0]["source_type"], "youtube_search")
         self.assertEqual(videos[0]["url"], "https://www.youtube.com/watch?v=abcdefghijk")
 
