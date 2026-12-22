@@ -10,7 +10,7 @@
     <main class="shell">
       <header class="hero">
         <div>
-          <p class="eyebrow">Official source monitor</p>
+          <p class="eyebrow">Public source monitor</p>
           <h1>Taming.io Code Watch</h1>
         </div>
         <button id="refresh" type="button">Check for updates</button>
@@ -18,8 +18,8 @@
 
       <section class="notice">
         <strong>For verification only.</strong>
-        Candidates come from configured official YouTube channels. They are not confirmed
-        Taming.io codes until redeemed successfully in the game.
+        Results include Taming.io-linked channels and YouTube search results. Unofficial
+        results are unverified; no candidate is confirmed until redeemed in-game.
       </section>
 
       <section id="video-grid" class="grid" aria-live="polite">
@@ -27,6 +27,13 @@
           <article class="card">
             <div class="card-accent"></div>
             <p class="date">{{ video.published[:10] }}</p>
+            {% if video.source_type == "youtube_search" %}
+              <p class="source-badge unverified">YouTube search · unverified</p>
+            {% elif video.source_type == "youtube" %}
+              <p class="source-badge">Channel linked by Taming.io</p>
+            {% else %}
+              <p class="source-badge">Taming.io website</p>
+            {% endif %}
             <h2>{{ video.title }}</h2>
             {% if video.candidates %}
               <div class="codes">
@@ -42,7 +49,7 @@
         {% else %}
           <article class="empty">
             <h2>No videos checked yet</h2>
-            <p>Configure an official YouTube channel ID, then run the monitor.</p>
+            <p>Run the monitor to search YouTube; an official channel ID is optional.</p>
           </article>
         {% endfor %}
       </section>

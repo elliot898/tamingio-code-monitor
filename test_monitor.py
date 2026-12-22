@@ -16,6 +16,7 @@ from monitor import (
     fetch_recent_channel_videos,
     fetch_recent_videos,
     parse_vtt,
+    search_youtube_videos,
 )
 from app import app
 
@@ -134,6 +135,18 @@ Use promo code: PETS2026
             )
         self.assertEqual([video["id"] for video in videos], ["abcdefghijk"])
 
+    def test_youtube_search_marks_results_unverified(self):
+        result = CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout='{"entries":[{"id":"abcdefghijk","title":"Taming.io codes"}]}',
+            stderr="",
+        )
+        with patch("monitor.subprocess.run", return_value=result):
+            videos = search_youtube_videos("Taming.io promo code")
+        self.assertEqual(videos[0]["source_type"], "youtube_search")
+        self.assertEqual(videos[0]["url"], "https://www.youtube.com/watch?v=abcdefghijk")
+
 
 class AppTest(unittest.TestCase):
     def test_index_loads(self):
@@ -147,6 +160,19 @@ class AppTest(unittest.TestCase):
             response = client.get("/api/videos")
             self.assertEqual(response.status_code, 200)
             self.assertIn("videos", response.get_json())
+
+    def test_search_results_are_labeled_unverified(self):
+        video = {
+            "title": "Taming.io Codes",
+            "url": "https://www.youtube.com/watch?v=abcdefghijk",
+            "published": "2026-12-22",
+            "source_type": "youtube_search",
+            "candidates": ["PETS2026"],
+        }
+        with patch("app.load_seen", return_value={"youtube:abcdefghijk": video}):
+            response = app.test_client().get("/")
+        self.assertIn(b"YouTube search", response.data)
+        self.assertIn(b"unverified", response.data)
 
 
 if __name__ == "__main__":

@@ -106,6 +106,24 @@ button:disabled {
   color: var(--muted);
 }
 
+.source-badge {
+  display: inline-block;
+  margin: 0 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 9px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.source-badge.unverified {
+  border-color: rgba(255, 190, 90, 0.4);
+  color: #ffd28c;
+}
+
 .date {
   margin: 4px 0 12px;
   font-size: 0.82rem;

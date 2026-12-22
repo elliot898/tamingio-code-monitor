@@ -20,6 +20,11 @@ LOOKBACK_HOURS = int(os.getenv("LOOKBACK_HOURS", str(5 * 365 * 24)))
 OFFICIAL_SITE_URL = os.getenv("OFFICIAL_SITE_URL", "https://taming.io/")
 MAX_SITE_PAGES = 25
 MAX_CHANNEL_VIDEOS = int(os.getenv("MAX_CHANNEL_VIDEOS", "100"))
+MAX_SEARCH_RESULTS = int(os.getenv("MAX_SEARCH_RESULTS", "20"))
+YOUTUBE_SEARCH_QUERIES = (
+    "Taming.io promo code",
+    "Taming.io redeem code",
+)
 MAX_RESPONSE_BYTES = 2_000_000
 HTTP_ATTEMPTS = 3
 USER_AGENT = "tamingio-code-monitor/1.0"
@@ -275,6 +280,39 @@ def fetch_recent_channel_videos(channel_url, cutoff):
     return videos
 
 
+def search_youtube_videos(query):
+    result = subprocess.run(
+        [
+            "yt-dlp",
+            "--flat-playlist",
+            "--dump-single-json",
+            "--playlist-end",
+            str(MAX_SEARCH_RESULTS),
+            f"ytsearchdate{MAX_SEARCH_RESULTS}:{query}",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=90,
+        check=True,
+    )
+    payload = json.loads(result.stdout)
+    videos = []
+    for entry in payload.get("entries") or []:
+        video_id = entry.get("id")
+        if not video_id or not VIDEO_ID_PATTERN.fullmatch(video_id):
+            continue
+        videos.append(
+            {
+                "id": video_id,
+                "title": entry.get("title") or video_id,
+                "url": f"https://www.youtube.com/watch?v={video_id}",
+                "published": entry.get("upload_date", ""),
+                "source_type": "youtube_search",
+            }
+        )
+    return videos
+
+
 def parse_vtt(content):
     lines = []
     for line in content.splitlines():
@@ -356,13 +394,14 @@ def extract_codes(text):
 
 def create_issue(item, codes):
     code_list = ", ".join(f"`{code}`" for code in codes)
-    source_label = (
-        "official Taming.io site"
-        if item["source_type"] == "site"
-        else "YouTube channel linked from the Taming.io site"
-    )
+    source_labels = {
+        "site": "official Taming.io site",
+        "youtube": "YouTube channel linked from the Taming.io site",
+        "youtube_search": "unofficial or unverified YouTube search result",
+    }
+    source_label = source_labels[item["source_type"]]
     body = (
-        f"The monitor found a possible Taming.io promotion code on the {source_label}.\n\n"
+        f"The monitor found a possible Taming.io promotion code in the {source_label}.\n\n"
         f"- Source: {item['url']}\n"
         f"- Candidate codes: {code_list}\n\n"
         "This is an unverified candidate, not confirmation that the code is valid. "
@@ -390,10 +429,31 @@ def record_item(seen, key, item, codes):
         "published": item.get("published", datetime.now(timezone.utc).isoformat()),
         "source_type": item["source_type"],
         "candidates": sorted(set(codes)),
-        "video_scan_version": VIDEO_SCAN_VERSION if item["source_type"] == "youtube" else None,
+        "video_scan_version": (
+            VIDEO_SCAN_VERSION if item["source_type"].startswith("youtube") else None
+        ),
     }
     if fresh_codes:
         create_issue(item, fresh_codes)
+
+
+def scan_videos(seen, videos):
+    errors = 0
+    for video in videos:
+        key = f"youtube:{video['id']}"
+        already_scanned = (
+            seen.get(key, {}).get("video_scan_version", 0) >= VIDEO_SCAN_VERSION
+        )
+        if already_scanned or video["id"] in seen:
+            continue
+        try:
+            text = fetch_video_text(video["url"])
+        except (FileNotFoundError, subprocess.SubprocessError, json.JSONDecodeError) as error:
+            print(f"Could not read video {video['url']}: {error}", file=sys.stderr)
+            errors += 1
+            continue
+        record_item(seen, key, video, extract_codes(text))
+    return errors
 
 
 def main():
@@ -435,21 +495,7 @@ def main():
             print(f"Could not read YouTube channel {channel_id}: {error}", file=sys.stderr)
             errors += 1
             continue
-
-        for video in videos:
-            key = f"youtube:{video['id']}"
-            already_scanned = (
-                seen.get(key, {}).get("video_scan_version", 0) >= VIDEO_SCAN_VERSION
-            )
-            if already_scanned or video["id"] in seen:
-                continue
-            try:
-                text = fetch_video_text(video["url"])
-            except (FileNotFoundError, subprocess.SubprocessError, json.JSONDecodeError) as error:
-                print(f"Could not read video {video['url']}: {error}", file=sys.stderr)
-                errors += 1
-                continue
-            record_item(seen, key, video, extract_codes(text))
+        errors += scan_videos(seen, videos)
 
     for channel_url in channel_urls:
         try:
@@ -459,20 +505,17 @@ def main():
             print(f"Could not read YouTube channel {channel_url}: {error}", file=sys.stderr)
             errors += 1
             continue
-        for video in videos:
-            key = f"youtube:{video['id']}"
-            already_scanned = (
-                seen.get(key, {}).get("video_scan_version", 0) >= VIDEO_SCAN_VERSION
-            )
-            if already_scanned or video["id"] in seen:
-                continue
-            try:
-                text = fetch_video_text(video["url"])
-            except (FileNotFoundError, subprocess.SubprocessError, json.JSONDecodeError) as error:
-                print(f"Could not read video {video['url']}: {error}", file=sys.stderr)
-                errors += 1
-                continue
-            record_item(seen, key, video, extract_codes(text))
+        errors += scan_videos(seen, videos)
+
+    for query in YOUTUBE_SEARCH_QUERIES:
+        try:
+            videos = search_youtube_videos(query)
+            print(f"YouTube search {query!r}: {len(videos)} results.")
+        except (FileNotFoundError, subprocess.SubprocessError, json.JSONDecodeError) as error:
+            print(f"Could not search YouTube for {query!r}: {error}", file=sys.stderr)
+            errors += 1
+            continue
+        errors += scan_videos(seen, videos)
 
     save_seen(seen)
     return 1 if errors and not pages else 0
